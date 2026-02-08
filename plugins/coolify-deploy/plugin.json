@@ -1,0 +1,12 @@
+{
+  "name": "coolify-deploy",
+  "description": "Deploy de servicos no Coolify via API com guia completo, dominio customizado e troubleshooting",
+  "version": "1.0.0",
+  "author": {
+    "name": "Techify",
+    "organization": "Techify-one"
+  },
+  "repository": "https://github.com/Techify-one/claude-plugins",
+  "license": "MIT",
+  "keywords": ["coolify", "deploy", "api", "docker", "infrastructure"]
+}

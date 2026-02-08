@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "name": "Techify Claude Plugins",
+  "description": "Marketplace de plugins Claude Code mantido pela Techify",
+  "author": {
+    "name": "Techify",
+    "organization": "Techify-one"
+  },
+  "plugins": [
+    {
+      "id": "coolify-deploy",
+      "name": "Coolify Deploy",
+      "version": "1.0.0",
+      "description": "Deploy de servicos no Coolify via API. Inclui guia passo a passo, troubleshooting e boas praticas.",
+      "path": "plugins/coolify-deploy",
+      "tags": ["coolify", "deploy", "infrastructure", "docker", "automation"]
+    }
+  ]
+}
