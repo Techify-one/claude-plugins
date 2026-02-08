@@ -11,7 +11,7 @@
       "id": "coolify-deploy",
       "name": "Coolify Deploy",
       "version": "1.0.0",
-      "description": "Deploy de servicos no Coolify via API. Inclui guia passo a passo, troubleshooting e boas praticas.",
+      "description": "Deploy services to Coolify via API. Includes step-by-step guide, troubleshooting and best practices.",
       "path": "plugins/coolify-deploy",
       "tags": ["coolify", "deploy", "infrastructure", "docker", "automation"]
     }
