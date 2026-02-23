@@ -41,6 +41,200 @@ All requests must include these headers:
 
 ---
 
+## Server Setup (Initial Configuration)
+
+Before deploying services or applications, a server must be configured in Coolify. Follow these steps:
+
+### 1. Create an SSH Key
+
+**Endpoint:** `POST /api/v1/security/keys`
+
+```bash
+curl -s -X POST "$COOLIFY_URL/api/v1/security/keys" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "$(jq -n --arg pk "$(cat /path/to/private_key)" '{name: "my-server-key", description: "SSH key for server", private_key: $pk}')"
+```
+
+**Response:**
+```json
+{
+  "uuid": "key-uuid-here"
+}
+```
+
+To update an existing key:
+
+**Endpoint:** `PATCH /api/v1/security/keys/{key_uuid}`
+
+```bash
+curl -s -X PATCH "$COOLIFY_URL/api/v1/security/keys/{key_uuid}" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "$(jq -n --arg pk "$(cat /path/to/private_key)" '{name: "my-server-key", private_key: $pk}')"
+```
+
+**Note:** The `private_key` field is **always required** when updating a key, even if you only want to change the name.
+
+### 2. Add the Public Key to the Server
+
+On the target server's terminal, add the public key to `authorized_keys`:
+
+```bash
+echo "ssh-ed25519 AAAA...your-public-key..." >> ~/.ssh/authorized_keys
+```
+
+### 3. Create the Server
+
+**Endpoint:** `POST /api/v1/servers`
+
+```bash
+curl -s -X POST "$COOLIFY_URL/api/v1/servers" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "My Server",
+    "description": "Server description",
+    "ip": "host.docker.internal",
+    "port": 22,
+    "user": "root",
+    "private_key_uuid": "KEY_UUID",
+    "is_build_server": false,
+    "instant_validate": false
+  }'
+```
+
+**Response:**
+```json
+{
+  "uuid": "server-uuid-here"
+}
+```
+
+**Important fields:**
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `name` | Yes | Server display name |
+| `ip` | Yes | Server IP or hostname |
+| `port` | Yes | SSH port |
+| `user` | Yes | SSH user (usually `root`) |
+| `private_key_uuid` | Yes | UUID of the SSH key created in step 1 |
+| `instant_validate` | No | `true` to validate connection immediately |
+
+> **IMPORTANT - Docker Host:** When Coolify runs inside Docker and needs to connect to the **host machine** (localhost), use `host.docker.internal` as the IP instead of `localhost` or `127.0.0.1`. This is because `localhost` inside a Docker container refers to the container itself, not the host machine. This is the most common cause of connection failures when the server is the same machine running Coolify.
+
+### 4. Validate the Server
+
+After creating the server and adding the public key, validate the connection:
+
+**Endpoint:** `POST /api/v1/servers/{server_uuid}/validate`
+
+```bash
+curl -s -X POST "$COOLIFY_URL/api/v1/servers/{server_uuid}/validate" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Accept: application/json"
+```
+
+Then check the server status:
+
+```bash
+curl -s "$COOLIFY_URL/api/v1/servers/{server_uuid}" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Accept: application/json" | jq '{is_reachable: .settings.is_reachable, is_usable: .settings.is_usable}'
+```
+
+Both `is_reachable` and `is_usable` should be `true`.
+
+### 5. Generating SSH Keys
+
+To generate a new ED25519 key pair:
+
+```bash
+ssh-keygen -t ed25519 -f /path/to/key -N "" -q
+```
+
+This creates two files:
+- `/path/to/key` - Private key (add to Coolify via API)
+- `/path/to/key.pub` - Public key (add to server's `authorized_keys`)
+
+### Quick Setup (Single Command)
+
+To generate a key, add it to authorized_keys, and register it in Coolify in one step, run this on the **Coolify host terminal**:
+
+```bash
+ssh-keygen -t ed25519 -f /tmp/ck -N "" -q && mkdir -p ~/.ssh && cat /tmp/ck.pub >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && curl -s -X PATCH -H "Authorization: Bearer $COOLIFY_API_KEY" -H "Content-Type: application/json" "$COOLIFY_URL/api/v1/security/keys/{KEY_UUID}" -d "$(jq -n --arg pk "$(cat /tmp/ck)" '{name:"server-key",private_key:$pk}')" && rm /tmp/ck /tmp/ck.pub && echo "Key configured successfully!"
+```
+
+---
+
+## Deploying Applications from Git Repositories
+
+### Create a Public Git Application
+
+**Endpoint:** `POST /api/v1/applications/public`
+
+```bash
+curl -s -X POST "$COOLIFY_URL/api/v1/applications/public" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_uuid": "PROJECT_UUID",
+    "environment_name": "production",
+    "server_uuid": "SERVER_UUID",
+    "name": "My App",
+    "description": "Application description",
+    "git_repository": "https://github.com/org/repo.git",
+    "git_branch": "main",
+    "build_pack": "nixpacks",
+    "ports_exposes": "5000",
+    "instant_deploy": false
+  }'
+```
+
+**Parameters:**
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `project_uuid` | Yes | Project UUID |
+| `environment_name` | Yes | Environment name (`production`) |
+| `server_uuid` | Yes | Server UUID |
+| `git_repository` | Yes | Full HTTPS URL of the public git repository |
+| `git_branch` | Yes | Branch to deploy (e.g.: `main`) |
+| `build_pack` | Yes | Build method: `nixpacks`, `dockerfile`, `static` |
+| `ports_exposes` | Yes | Port the application listens on |
+| `instant_deploy` | No | `true` to deploy immediately |
+
+### Update Application Settings
+
+**Endpoint:** `PATCH /api/v1/applications/{app_uuid}`
+
+```bash
+curl -s -X PATCH "$COOLIFY_URL/api/v1/applications/{app_uuid}" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "health_check_path": "/health",
+    "health_check_enabled": true
+  }'
+```
+
+### Configure Environment Variables
+
+**Endpoint:** `POST /api/v1/applications/{app_uuid}/envs`
+
+```bash
+curl -s -X POST "$COOLIFY_URL/api/v1/applications/{app_uuid}/envs" \
+  -H "Authorization: Bearer $COOLIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "key": "NODE_ENV",
+    "value": "production",
+    "is_build_time": false,
+    "is_preview": false
+  }'
+```
+
+---
+
 ## Step-by-Step Guide to Deploy a New Service
 
 ### 1. Verify API Connection
@@ -201,6 +395,15 @@ curl -s -X POST "$COOLIFY_URL/api/v1/services/{service_uuid}/start" \
 | `/api/v1/applications/{uuid}` | GET | Application details |
 | `/api/v1/applications/{uuid}/logs` | GET | Application logs (if running) |
 | `/api/v1/applications/dockerimage` | POST | Create Docker application with custom domain |
+| `/api/v1/security/keys` | GET | List SSH keys |
+| `/api/v1/security/keys` | POST | Create SSH key |
+| `/api/v1/security/keys/{uuid}` | PATCH | Update SSH key (private_key always required) |
+| `/api/v1/servers` | POST | Create server |
+| `/api/v1/servers/{uuid}` | GET | Server details |
+| `/api/v1/servers/{uuid}/validate` | POST | Validate server connection |
+| `/api/v1/applications/public` | POST | Create application from public git repo |
+| `/api/v1/applications/{uuid}` | PATCH | Update application settings |
+| `/api/v1/applications/{uuid}/envs` | POST | Add environment variable |
 | `/api/v1/databases` | GET | List databases |
 | `/api/v1/projects/{uuid}` | GET | Project details |
 | `/api/v1/services/{uuid}` | GET | Service details |
@@ -327,6 +530,10 @@ For the full list, check the Coolify documentation.
 | `exited:unhealthy` status | Check deployment logs and use `/restart` |
 | `running:unknown` status | Wait for healthcheck to complete (normal) |
 | Need to change service domain | Delete and recreate as dockerimage application |
+| Server `is_reachable: false` | Check SSH key, port, and user. Ensure public key is in `authorized_keys` |
+| `localhost` not connecting | Use `host.docker.internal` instead when Coolify runs in Docker |
+| `Invalid private key` error | Ensure the private key includes the full content with headers (`-----BEGIN...`) |
+| Key update fails with validation error | The `private_key` field is always required when updating a key via PATCH |
 | `Application is not running` when fetching logs | Container stopped - check deployment logs |
 
 ### Check Problem Logs
